@@ -5,7 +5,7 @@ import { BuscarJuegos,
   JuegosRandom, JuegoBySlug, JuegosByCategoriaSlug
 } from "./endpoints/juegos";
 import { CategoriasList } from "./endpoints/categorias";
-import { ObtenerComentarios, CrearComentario } from "./endpoints/comentarios";
+import { ObtenerComentarios, CrearComentario, ListarComentariosPendientes, AprobarComentario, RechazarComentario } from "./endpoints/comentarios";
 
 
 /*CONFIG GENERAL*/
@@ -31,7 +31,7 @@ app.use("*", async (c, next) => {
   if (DEV_MODE) {
     return cors({
       origin: "*",
-      allowMethods: ["GET", "POST"],
+      allowMethods: ["GET", "POST", "PATCH", "DELETE"],
       allowHeaders: ["*"],
     })(c, next);
   }
@@ -49,7 +49,7 @@ app.use("*", async (c, next) => {
 
   return cors({
     origin: allowOrigin,
-    allowMethods: ["GET", "POST"],
+    allowMethods: ["GET", "POST", "PATCH", "DELETE"],
     allowHeaders: ["content-type"],
   })(c, next);
 });
@@ -123,5 +123,10 @@ openapi.get("/api/juegos/categoria/slug/:slug", JuegosByCategoriaSlug);
 // Endpoints de comentarios
 openapi.get("/api/comentarios", ObtenerComentarios);
 openapi.post("/api/comentarios", CrearComentario);
+
+// Endpoints de administración de comentarios
+openapi.get("/api/admin/comentarios/pendientes", ListarComentariosPendientes);
+openapi.patch("/api/admin/comentarios/:id/aprobar", AprobarComentario);
+openapi.patch("/api/admin/comentarios/:id/rechazar", RechazarComentario);
 
 export default app;

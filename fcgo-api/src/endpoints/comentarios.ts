@@ -1,5 +1,8 @@
 import type { Context } from "hono";
 
+/*CONFIG GENERAL*/
+const DEV_MODE = false; // 🔴 poner en false en producción
+
 /* =====================================
    GET - Obtener comentarios aprobados
 ===================================== */
@@ -126,19 +129,21 @@ export const CrearComentario = async (c: Context) => {
     }
 
     /* =====================================
-       Verificar juego existe
+       Verificar juego existe (solo en producción)
     ===================================== */
-    const juego = await c.env.DB.prepare(
-      "SELECT id FROM juegos WHERE id = ? AND slug = ? LIMIT 1"
-    )
-      .bind(juego_id, juego_slug)
-      .first();
+    if (!DEV_MODE) {
+      const juego = await c.env.DB.prepare(
+        "SELECT id FROM juegos WHERE id = ? AND slug = ? LIMIT 1"
+      )
+        .bind(juego_id, juego_slug)
+        .first();
 
-    if (!juego) {
-      return c.json(
-        { error: "Juego no encontrado" },
-        404
-      );
+      if (!juego) {
+        return c.json(
+          { error: "Juego no encontrado" },
+          404
+        );
+      }
     }
 
     /* =====================================
@@ -187,6 +192,129 @@ export const CrearComentario = async (c: Context) => {
     console.error("Error al crear comentario:", err);
     return c.json(
       { error: "Error interno al publicar comentario", detalle: (err as Error).message },
+      500
+    );
+  }
+};
+
+/* =====================================
+   ADMIN - Listar comentarios pendientes
+===================================== */
+export const ListarComentariosPendientes = async (c: Context) => {
+  try {
+    const adminKey = c.req.query("key");
+    const ADMIN_KEY = "fcgo_admin_123"; // Cambiar a variable de entorno en producción
+
+    if (!adminKey || adminKey !== ADMIN_KEY) {
+      return c.json({ error: "Acceso denegado" }, 401);
+    }
+
+    const comentarios = await c.env.DB.prepare(
+      `SELECT
+        id,
+        juego_id,
+        juego_slug,
+        nombre,
+        email,
+        contenido,
+        rating,
+        fecha_creacion,
+        ip_address
+      FROM comentarios
+      WHERE estado = 'pendiente'
+      ORDER BY fecha_creacion ASC`
+    )
+      .all();
+
+    return c.json(comentarios.results || []);
+  } catch (err) {
+    console.error("Error al listar comentarios pendientes:", err);
+    return c.json(
+      { error: "Error al cargar comentarios", detalle: (err as Error).message },
+      500
+    );
+  }
+};
+
+/* =====================================
+   ADMIN - Aprobar comentario
+===================================== */
+export const AprobarComentario = async (c: Context) => {
+  try {
+    const adminKey = c.req.query("key");
+    const ADMIN_KEY = "fcgo_admin_123";
+
+    if (!adminKey || adminKey !== ADMIN_KEY) {
+      return c.json({ error: "Acceso denegado" }, 401);
+    }
+
+    const comentarioId = c.req.param("id");
+
+    if (!comentarioId) {
+      return c.json({ error: "ID del comentario requerido" }, 400);
+    }
+
+    const resultado = await c.env.DB.prepare(
+      `UPDATE comentarios
+       SET estado = 'aprobado', fecha_aprobacion = CURRENT_TIMESTAMP
+       WHERE id = ?`
+    )
+      .bind(parseInt(comentarioId))
+      .run();
+
+    if (resultado.meta.changes === 0) {
+      return c.json({ error: "Comentario no encontrado" }, 404);
+    }
+
+    return c.json(
+      { success: true, message: "Comentario aprobado correctamente" },
+      200
+    );
+  } catch (err) {
+    console.error("Error al aprobar comentario:", err);
+    return c.json(
+      { error: "Error al aprobar comentario", detalle: (err as Error).message },
+      500
+    );
+  }
+};
+
+/* =====================================
+   ADMIN - Rechazar comentario
+===================================== */
+export const RechazarComentario = async (c: Context) => {
+  try {
+    const adminKey = c.req.query("key");
+    const ADMIN_KEY = "fcgo_admin_123";
+
+    if (!adminKey || adminKey !== ADMIN_KEY) {
+      return c.json({ error: "Acceso denegado" }, 401);
+    }
+
+    const comentarioId = c.req.param("id");
+
+    if (!comentarioId) {
+      return c.json({ error: "ID del comentario requerido" }, 400);
+    }
+
+    const resultado = await c.env.DB.prepare(
+      `DELETE FROM comentarios WHERE id = ?`
+    )
+      .bind(parseInt(comentarioId))
+      .run();
+
+    if (resultado.meta.changes === 0) {
+      return c.json({ error: "Comentario no encontrado" }, 404);
+    }
+
+    return c.json(
+      { success: true, message: "Comentario rechazado y eliminado" },
+      200
+    );
+  } catch (err) {
+    console.error("Error al rechazar comentario:", err);
+    return c.json(
+      { error: "Error al rechazar comentario", detalle: (err as Error).message },
       500
     );
   }
